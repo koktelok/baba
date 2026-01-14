@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#ff86b7" />
+  <title>BabaMozgás – napi számláló</title>
+
+  <!-- PWA: Manifest (inline, JS tölti be blob URL-ként) -->
+  <link id="manifestLink" rel="manifest" />
+
+  <style>
+    :root{
+      --bg1:#fff0f7;
+      --bg2:#eaf6ff;
+      --card:#ffffffcc;
+      --ink:#1f2430;
+      --muted:#5e677a;
+      --accent:#ff4fa3;
+      --accent2:#6aa7ff;
+      --good:#2dbd6e;
+      --warn:#ffb020;
+      --shadow: 0 14px 35px rgba(17,24,39,.12);
+      --radius: 18px;
+    }
+
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      color:var(--ink);
+      min-height:100vh;
+      background:
+        radial-gradient(1200px 700px at 15% 10%, rgba(255,79,163,.20), transparent 60%),
+        radial-gradient(1000px 600px at 85% 15%, rgba(106,167,255,.22), transparent 55%),
+        radial-gradient(900px 600px at 40% 95%, rgba(255,176,32,.16), transparent 55%),
+        linear-gradient(135deg, var(--bg1), var(--bg2));
+      overflow-x:hidden;
+    }
+
+    /* cuki „babás” háttér: finom ikon-minta */
+    body::before{
+      content:"";
+      position:fixed;
+      inset:-30px;
+      pointer-events:none;
+      opacity:.12;
+      filter: blur(.2px);
+      background-image:
+        url('data:image/svg+xml;utf8,\
+        <svg xmlns="http://www.w3.org/2000/svg" width="220" height="220">\
+          <rect width="220" height="220" fill="none"/>\
+          <text x="18" y="60" font-size="34">🍼</text>\
+          <text x="120" y="95" font-size="32">👶</text>\
+          <text x="60" y="165" font-size="34">⭐</text>\
+          <text x="150" y="175" font-size="28">🌙</text>\
+        </svg>');
+      background-size: 220px 220px;
+      transform: rotate(-3deg);
+    }
+
+    header{
+      padding:20px 18px 10px;
+      max-width:980px;
+      margin:0 auto;
+    }
+
+    .title{
+      display:flex;
+      align-items:center;
+      gap:12px;
+    }
+
+    .logo{
+      width:46px;height:46px;
+      border-radius:14px;
+      display:grid;place-items:center;
+      background: linear-gradient(135deg, rgba(255,79,163,.95), rgba(106,167,255,.92));
+      box-shadow: 0 10px 20px rgba(255,79,163,.22);
+      color:white;
+      font-size:24px;
+    }
+
+    h1{margin:0;font-size:20px;line-height:1.2}
+    .subtitle{margin:4px 0 0;color:var(--muted);font-size:13px}
+
+    main{
+      max-width:980px;
+      margin:0 auto;
+      padding: 10px 18px 30px;
+      display:grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap:14px;
+    }
+
+    @media (max-width: 900px){
+      main{grid-template-columns: 1fr;}
+    }
+
+    .card{
+      background:var(--card);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,.7);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding:16px;
+    }
+
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .spacer{flex:1}
+
+    .pill{
+      font-size:12px;
+      color:var(--muted);
+      background: rgba(31,36,48,.06);
+      padding:6px 10px;
+      border-radius: 999px;
+      border:1px solid rgba(31,36,48,.08);
+    }
+
+    .big{
+      display:flex;
+      align-items:baseline;
+      gap:10px;
+      margin: 10px 0 14px;
+    }
+
+    .count{
+      font-size:54px;
+      font-weight:800;
+      letter-spacing:-1px;
+    }
+
+    .unit{color:var(--muted)}
+
+    .btn{
+      appearance:none;
+      border:0;
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-weight: 700;
+      cursor:pointer;
+      transition: transform .05s ease, filter .15s ease;
+      user-select:none;
+    }
+
+    .btn:active{transform: translateY(1px) scale(.995)}
+
+    .btn-primary{
+      width:100%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color:white;
+      box-shadow: 0 14px 26px rgba(255,79,163,.22);
+      font-size:16px;
+    }
+
+    .btn-secondary{
+      background: rgba(31,36,48,.06);
+      color: var(--ink);
+      border:1px solid rgba(31,36,48,.10);
+    }
+
+    .btn-danger{
+      background: rgba(255,79,163,.12);
+      color: #b01557;
+      border:1px solid rgba(255,79,163,.20);
+    }
+
+    label{font-size:12px;color:var(--muted);display:block;margin:8px 0 6px}
+    select, input[type="date"], input[type="checkbox"]{
+      font: inherit;
+    }
+
+    select, input[type="date"]{
+      width:100%;
+      padding: 11px 12px;
+      border-radius: 14px;
+      border:1px solid rgba(31,36,48,.12);
+      background: rgba(255,255,255,.75);
+      outline:none;
+    }
+
+    .toggle{
+      display:flex;align-items:center;gap:10px;
+      padding:10px 12px;
+      border-radius: 14px;
+      border:1px solid rgba(31,36,48,.10);
+      background: rgba(255,255,255,.65);
+    }
+
+    .toggle input{width:18px;height:18px}
+
+    .table{
+      width:100%;
+      border-collapse: collapse;
+      overflow:hidden;
+      border-radius: 14px;
+      border:1px solid rgba(31,36,48,.10);
+      background: rgba(255,255,255,.65);
+    }
+
+    .table th, .table td{
+      padding: 10px 10px;
+      font-size: 13px;
+      border-bottom:1px solid rgba(31,36,48,.07);
+      text-align:left;
+      vertical-align:top;
+    }
+
+    .table th{color:var(--muted);font-weight:700}
+    .table tr:last-child td{border-bottom:0}
+
+    .tiny{font-size:12px;color:var(--muted);line-height:1.45}
+
+    .toast{
+      position:fixed;
+      left:50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      padding: 10px 12px;
+      border-radius: 999px;
+      background: rgba(31,36,48,.86);
+      color:white;
+      font-size: 13px;
+      opacity:0;
+      pointer-events:none;
+      transition: opacity .2s ease, transform .2s ease;
+      box-shadow: 0 14px 30px rgba(0,0,0,.20);
+    }
+
+    .toast.show{opacity:1; transform: translateX(-50%) translateY(-4px)}
+
+    .kbd{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255,255,255,.18);
+      border:1px solid rgba(255,255,255,.22);
+      color:white;
+      margin-left:6px;
+    }
+
+    .badge{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding:4px 10px;
+      border-radius:999px;
+      font-size:12px;
+      border:1px solid rgba(31,36,48,.10);
+      background: rgba(255,255,255,.60);
+      color: var(--muted);
+    }
+
+    .dot{width:8px;height:8px;border-radius:99px;display:inline-block}
+    .d-low{background: var(--warn)}
+    .d-med{background: var(--accent2)}
+    .d-high{background: var(--good)}
+
+    .hr{height:1px;background:rgba(31,36,48,.08);margin:12px 0}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <div class="logo">👶</div>
+      <div>
+        <h1>BabaMozgás – napi számláló</h1>
+        <div class="subtitle">Egy gombnyomás = egy mozgás. Idő automatikusan mentve, napi darabszám visszanézhető.</div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="card" aria-label="Napi rögzítés">
+      <div class="row">
+        <div class="pill" id="todayPill">Ma: —</div>
+        <div class="spacer"></div>
+        <span class="badge" title="Az adatok csak ezen az eszközön, helyben (localStorage) tárolódnak.">🔒 Helyben tárolva</span>
+      </div>
+
+      <div class="big" aria-label="Napi darabszám">
+        <div class="count" id="countEl">0</div>
+        <div class="unit">mozgás / nap</div>
+      </div>
+
+      <button class="btn btn-primary" id="addBtn">+ Mozgás rögzítése</button>
+      <div class="tiny" style="margin-top:8px">Tipp: billentyűzetről is működik: <span class="kbd">Space</span> vagy <span class="kbd">Enter</span></div>
+
+      <div class="hr"></div>
+
+      <div class="row">
+        <div style="flex:1; min-width:220px">
+          <label for="intensity">Intenzitás (opcionális)</label>
+          <select id="intensity">
+            <option value="">— nincs megadva —</option>
+            <option value="low">Gyenge</option>
+            <option value="medium">Közepes</option>
+            <option value="high">Erős</option>
+          </select>
+        </div>
+        <div style="flex:1; min-width:220px">
+          <label for="datePicker">Nézett nap</label>
+          <input id="datePicker" type="date" />
+        </div>
+      </div>
+
+      <div style="margin-top:10px" class="toggle">
+        <input id="autoToday" type="checkbox" checked />
+        <div>
+          <div style="font-weight:700">Automatikusan mindig a mai napot rögzítse</div>
+          <div class="tiny">Ha kikapcsolod, akkor a „Nézett nap” dátumához ment.</div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:12px">
+        <button class="btn btn-secondary" id="undoBtn" title="Utolsó rögzítés visszavonása">Visszavonás</button>
+        <button class="btn btn-danger" id="clearDayBtn" title="Az aktuálisan nézett nap összes bejegyzésének törlése">Napi törlés</button>
+        <div class="spacer"></div>
+        <button class="btn btn-secondary" id="exportBtn" title="Mentés / megosztás (JSON)">Export</button>
+      </div>
+
+      <div class="tiny" style="margin-top:10px">
+        Fontos: ez csak egy egyszerű napló/számláló. Ha a baba mozgása jelentősen csökken vagy aggódsz, beszéljetek a nőgyógyásszal/szülésznővel.
+      </div>
+    </section>
+
+    <section class="card" aria-label="Napi lista és előzmények">
+      <div class="row" style="margin-bottom:10px">
+        <div class="pill" id="viewingPill">Nézett nap: —</div>
+        <div class="spacer"></div>
+        <div class="pill" id="entriesPill">Bejegyzések: 0</div>
+      </div>
+
+      <div style="max-height: 330px; overflow:auto; border-radius:14px">
+        <table class="table" aria-label="Rögzített mozgások listája">
+          <thead>
+            <tr>
+              <th style="width:120px">Idő</th>
+              <th>Intenzitás</th>
+              <th style="width:120px">Művelet</th>
+            </tr>
+          </thead>
+          <tbody id="logBody">
+            <tr><td colspan="3" class="tiny">Még nincs rögzített mozgás ezen a napon.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="hr"></div>
+
+      <div class="row" style="gap:12px; align-items:flex-end">
+        <div style="flex:1; min-width:240px">
+          <label for="rangeDays">Előzmények (utóbbi napok)</label>
+          <select id="rangeDays">
+            <option value="7">7 nap</option>
+            <option value="14">14 nap</option>
+            <option value="30" selected>30 nap</option>
+            <option value="90">90 nap</option>
+          </select>
+        </div>
+        <button class="btn btn-secondary" id="refreshHistoryBtn">Frissítés</button>
+      </div>
+
+      <div style="margin-top:10px; max-height: 240px; overflow:auto; border-radius:14px">
+        <table class="table" aria-label="Napi összesítés">
+          <thead>
+            <tr>
+              <th style="width:130px">Dátum</th>
+              <th style="width:90px">Darab</th>
+              <th>Megjegyzés</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+
+      <div class="tiny" style="margin-top:10px">
+        PWA tipp iPhone-on: Safari → Megosztás → <b>„Hozzáadás a Főképernyőhöz”</b>. Utána úgy viselkedik, mint egy app.
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /***********************
+     * Adatmodell (localStorage)
+     ***********************/
+    const STORAGE_KEY = 'babamozgas.v1';
+
+    /**
+     * data = {
+     *   days: {
+     *     'YYYY-MM-DD': [ { ts: 1700000000000, time: '12:34', intensity: 'low'|'medium'|'high'|'' } ]
+     *   }
+     * }
+     */
+    function loadData(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(!raw) return { days: {} };
+        const parsed = JSON.parse(raw);
+        if(!parsed || typeof parsed !== 'object') return { days: {} };
+        if(!parsed.days || typeof parsed.days !== 'object') parsed.days = {};
+        return parsed;
+      }catch(e){
+        return { days: {} };
+      }
+    }
+
+    function saveData(data){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function ymd(date){
+      const y = date.getFullYear();
+      const m = String(date.getMonth()+1).padStart(2,'0');
+      const d = String(date.getDate()).padStart(2,'0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function nowTimeStr(){
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    }
+
+    function intensityLabel(v){
+      if(v==='low') return 'Gyenge';
+      if(v==='medium') return 'Közepes';
+      if(v==='high') return 'Erős';
+      return '—';
+    }
+
+    function intensityBadge(v){
+      if(v==='low') return `<span class="badge"><span class="dot d-low"></span> Gyenge</span>`;
+      if(v==='medium') return `<span class="badge"><span class="dot d-med"></span> Közepes</span>`;
+      if(v==='high') return `<span class="badge"><span class="dot d-high"></span> Erős</span>`;
+      return `<span class="badge">—</span>`;
+    }
+
+    /***********************
+     * UI elemek
+     ***********************/
+    const countEl = document.getElementById('countEl');
+    const addBtn = document.getElementById('addBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const clearDayBtn = document.getElementById('clearDayBtn');
+    const exportBtn = document.getElementById('exportBtn');
+
+    const intensitySel = document.getElementById('intensity');
+    const datePicker = document.getElementById('datePicker');
+    const autoToday = document.getElementById('autoToday');
+
+    const todayPill = document.getElementById('todayPill');
+    const viewingPill = document.getElementById('viewingPill');
+    const entriesPill = document.getElementById('entriesPill');
+
+    const logBody = document.getElementById('logBody');
+
+    const rangeDays = document.getElementById('rangeDays');
+    const refreshHistoryBtn = document.getElementById('refreshHistoryBtn');
+    const historyBody = document.getElementById('historyBody');
+
+    const toast = document.getElementById('toast');
+
+    let data = loadData();
+    let lastAdded = null; // {dayKey, index}
+
+    const todayKey = ymd(new Date());
+    todayPill.textContent = `Ma: ${todayKey}`;
+
+    // alapértelmezett: ma
+    datePicker.value = todayKey;
+
+    function getActiveDayKey(){
+      return autoToday.checked ? ymd(new Date()) : (datePicker.value || ymd(new Date()));
+    }
+
+    function ensureDay(dayKey){
+      if(!data.days[dayKey]) data.days[dayKey] = [];
+      if(!Array.isArray(data.days[dayKey])) data.days[dayKey] = [];
+      return data.days[dayKey];
+    }
+
+    function showToast(msg){
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(()=>toast.classList.remove('show'), 1400);
+    }
+
+    function render(){
+      const dayKey = getActiveDayKey();
+      const list = ensureDay(dayKey);
+
+      viewingPill.textContent = `Nézett nap: ${dayKey}`;
+      entriesPill.textContent = `Bejegyzések: ${list.length}`;
+      countEl.textContent = String(list.length);
+
+      // log táblázat
+      if(list.length === 0){
+        logBody.innerHTML = `<tr><td colspan="3" class="tiny">Még nincs rögzített mozgás ezen a napon.</td></tr>`;
+      } else {
+        const rows = list
+          .slice()
+          .reverse()
+          .map((e, revIdx) => {
+            const idx = list.length - 1 - revIdx;
+            return `
+              <tr>
+                <td><b>${e.time}</b></td>
+                <td>${intensityBadge(e.intensity)}</td>
+                <td>
+                  <button class="btn btn-danger" style="padding:8px 10px;border-radius:12px" data-del="${idx}">Törlés</button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        logBody.innerHTML = rows;
+
+        // törlés gombok
+        logBody.querySelectorAll('[data-del]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const index = Number(btn.getAttribute('data-del'));
+            const dayKey2 = getActiveDayKey();
+            const arr = ensureDay(dayKey2);
+            if(index>=0 && index < arr.length){
+              arr.splice(index,1);
+              saveData(data);
+              showToast('Törölve');
+              render();
+              renderHistory();
+            }
+          });
+        });
+      }
+
+      undoBtn.disabled = !(lastAdded && lastAdded.dayKey === dayKey);
+      undoBtn.style.opacity = undoBtn.disabled ? .55 : 1;
+    }
+
+    function renderHistory(){
+      const days = Number(rangeDays.value || 30);
+      const now = new Date();
+      const rows = [];
+
+      for(let i=0; i<days; i++){
+        const d = new Date(now);
+        d.setDate(now.getDate() - i);
+        const key = ymd(d);
+        const count = Array.isArray(data.days[key]) ? data.days[key].length : 0;
+
+        let note = '';
+        if(key === ymd(new Date())) note = 'Ma';
+        if(key === datePicker.value && !autoToday.checked) note = 'Aktuálisan nézett';
+
+        rows.push(`
+          <tr>
+            <td><b>${key}</b></td>
+            <td>${count}</td>
+            <td class="tiny">${note}</td>
+          </tr>
+        `);
+      }
+
+      historyBody.innerHTML = rows.join('') || `<tr><td colspan="3" class="tiny">Nincs adat.</td></tr>`;
+    }
+
+    /***********************
+     * Események
+     ***********************/
+    function addMovement(){
+      const dayKey = getActiveDayKey();
+      const arr = ensureDay(dayKey);
+
+      const intensity = intensitySel.value || '';
+      const ts = Date.now();
+      const time = nowTimeStr();
+
+      arr.push({ ts, time, intensity });
+      lastAdded = { dayKey, index: arr.length - 1 };
+
+      saveData(data);
+      showToast(intensity ? `Rögzítve (${intensityLabel(intensity)})` : 'Rögzítve');
+      render();
+      renderHistory();
+
+      // finom haptikus visszajelzés (ha támogatott)
+      try{ if(navigator.vibrate) navigator.vibrate(20); }catch(e){}
+    }
+
+    addBtn.addEventListener('click', addMovement);
+
+    // Space/Enter gyorsrögzítés
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      const inInput = ['input','select','textarea','button'].includes(tag);
+      if(inInput) return;
+      if(e.code === 'Space' || e.code === 'Enter'){
+        e.preventDefault();
+        addMovement();
+      }
+    });
+
+    // dátum/kapcsoló változás
+    datePicker.addEventListener('change', () => {
+      render();
+    });
+
+    autoToday.addEventListener('change', () => {
+      // ha ma automatikus, akkor is mutassuk a datepickert ma-ra
+      if(autoToday.checked) datePicker.value = ymd(new Date());
+      render();
+    });
+
+    undoBtn.addEventListener('click', () => {
+      const dayKey = getActiveDayKey();
+      if(!lastAdded || lastAdded.dayKey !== dayKey) return;
+      const arr = ensureDay(dayKey);
+      if(lastAdded.index >= 0 && lastAdded.index < arr.length){
+        arr.splice(lastAdded.index,1);
+        saveData(data);
+        showToast('Visszavonva');
+        lastAdded = null;
+        render();
+        renderHistory();
+      }
+    });
+
+    clearDayBtn.addEventListener('click', () => {
+      const dayKey = getActiveDayKey();
+      const arr = ensureDay(dayKey);
+      if(arr.length === 0){
+        showToast('Nincs mit törölni');
+        return;
+      }
+      const ok = confirm(`Biztos törlöd a(z) ${dayKey} nap összes (${arr.length}) bejegyzését?`);
+      if(!ok) return;
+      data.days[dayKey] = [];
+      saveData(data);
+      lastAdded = null;
+      showToast('Napi adatok törölve');
+      render();
+      renderHistory();
+    });
+
+    exportBtn.addEventListener('click', async () => {
+      const json = JSON.stringify(data, null, 2);
+      // ha van Web Share API, megosztható fájlként
+      try{
+        const blob = new Blob([json], { type: 'application/json' });
+        const file = new File([blob], `babamozgas-${ymd(new Date())}.json`, { type: 'application/json' });
+        if(navigator.canShare && navigator.canShare({ files: [file] })){
+          await navigator.share({
+            title: 'BabaMozgás export',
+            text: 'Baba mozgás napló export (JSON).',
+            files: [file]
+          });
+          return;
+        }
+      } catch(e) {}
+
+      // fallback: vágólap
+      try{
+        await navigator.clipboard.writeText(json);
+        showToast('Export a vágólapra másolva');
+      }catch(e){
+        // végső fallback: letöltés
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `babamozgas-${ymd(new Date())}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+    });
+
+    refreshHistoryBtn.addEventListener('click', renderHistory);
+
+    /***********************
+     * PWA: manifest + service worker (offline)
+     ***********************/
+    (function setupPWA(){
+      const iconSVG = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ff4fa3"/>
+              <stop offset="1" stop-color="#6aa7ff"/>
+            </linearGradient>
+          </defs>
+          <rect width="512" height="512" rx="120" fill="url(#g)"/>
+          <text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" font-size="240">👶</text>
+        </svg>
+      `.trim();
+
+      const svgToDataUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+
+      const manifest = {
+        name: 'BabaMozgás – napi számláló',
+        short_name: 'BabaMozgás',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#fff0f7',
+        theme_color: '#ff86b7',
+        icons: [
+          { src: svgToDataUrl(iconSVG), sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+        ]
+      };
+
+      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      const manifestUrl = URL.createObjectURL(manifestBlob);
+      document.getElementById('manifestLink').setAttribute('href', manifestUrl);
+
+      // SW (offline cache)
+      if('serviceWorker' in navigator){
+        const swCode = `
+          const CACHE = 'babamozgas-cache-v1';
+          self.addEventListener('install', (event) => {
+            event.waitUntil((async () => {
+              const cache = await caches.open(CACHE);
+              // csak az aktuális fájlt cache-eljük (single-file)
+              try { await cache.addAll(['./']); } catch(e) {}
+              self.skipWaiting();
+            })());
+          });
+
+          self.addEventListener('activate', (event) => {
+            event.waitUntil((async () => {
+              const keys = await caches.keys();
+              await Promise.all(keys.map(k => k !== CACHE ? caches.delete(k) : Promise.resolve()));
+              self.clients.claim();
+            })());
+          });
+
+          self.addEventListener('fetch', (event) => {
+            event.respondWith((async () => {
+              const req = event.request;
+              const url = new URL(req.url);
+              // csak same-origin GET
+              if(req.method !== 'GET' || url.origin !== location.origin){
+                return fetch(req);
+              }
+              const cache = await caches.open(CACHE);
+              const cached = await cache.match(req);
+              if(cached) return cached;
+              try {
+                const fresh = await fetch(req);
+                cache.put(req, fresh.clone());
+                return fresh;
+              } catch(e){
+                // offline fallback
+                return cache.match('./');
+              }
+            })());
+          });
+        `.trim();
+
+        const swBlob = new Blob([swCode], { type: 'text/javascript' });
+        const swUrl = URL.createObjectURL(swBlob);
+        navigator.serviceWorker.register(swUrl).catch(()=>{});
+      }
+    })();
+
+    // init render
+    render();
+    renderHistory();
+  </script>
+</body>
+</html>
